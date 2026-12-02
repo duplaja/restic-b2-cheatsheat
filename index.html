@@ -1,0 +1,226 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Restic + Backblaze B2 — Ubuntu Cheat Sheet</title><style>*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font:16px/1.65 system-ui,sans-serif;color:#233044;background:#f4f6f9}header{background:#14263b;color:#fff;padding:48px max(24px,calc((100vw - 1150px)/2));}header h1{font-size:clamp(28px,4vw,44px);line-height:1.15;margin:0 0 12px}header p{margin:0;color:#d3e1ef} .layout{max-width:1200px;margin:auto;display:grid;grid-template-columns:260px minmax(0,1fr);gap:28px;padding:28px 20px}nav{position:sticky;top:20px;align-self:start;max-height:calc(100vh - 40px);overflow:auto;padding:15px;background:white;border:1px solid #dae1e9;border-radius:10px}nav a{display:block;padding:5px 8px;font-size:13px;color:#344b65;text-decoration:none}nav a:hover{background:#e9f1fa}main{min-width:0}section{background:white;padding:28px;margin:0 0 22px;border:1px solid #dae1e9;border-radius:10px;scroll-margin-top:16px}h2{font-size:25px;line-height:1.25;margin:0 0 18px;color:#183c60}h3{font-size:17px;margin:22px 0 8px}p{margin:12px 0}a{color:#175b9c}table{border-collapse:collapse;width:100%;font-size:14px;margin:15px 0;overflow-wrap:anywhere}td,th{text-align:left;padding:9px 12px;border-bottom:1px solid #dce3ea;vertical-align:top}th{background:#edf2f7}code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.9em}p code{background:#edf2f7;padding:2px 4px;border-radius:3px;overflow-wrap:anywhere}.code{position:relative;margin:12px 0;background:#172536;border-radius:8px;color:#e6eef7}pre{padding:40px 16px 16px;overflow:auto;margin:0;line-height:1.55;tab-size:4}.copy{position:absolute;right:8px;top:8px;background:#33465c;color:white;border:1px solid #63768b;border-radius:5px;padding:4px 12px;cursor:pointer}.copy:hover{background:#49617b}.checklist label{display:block;padding:5px 0}.checklist input{margin-right:8px;accent-color:#175b9c}footer{text-align:center;color:#52657a;padding:20px}@media(max-width:800px){.layout{display:block}nav{position:static;max-height:none;margin-bottom:20px;columns:2}nav strong{display:block;column-span:all}section{padding:20px}}@media print{body{background:white;font-size:11pt}header{background:white;color:black;padding:12px}header p{color:black}.layout{display:block;padding:0}nav,.copy,footer{display:none}section{border:none;padding:10px 0;margin:0}h2,h3{break-after:avoid}pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px}.code{background:#f1f1f1;color:black;break-inside:avoid}table{break-inside:avoid}}</style></head><body><header><h1>Restic + Backblaze B2</h1><p>Ubuntu backup cheat sheet · Installation, automation, recovery and maintenance</p></header><div class="layout"><nav aria-label="Table of contents"><strong>Contents</strong><a href="#s1">1. Setup overview</a><a href="#s2">2. Install Restic</a><a href="#s3">3. Configure the B2 bucket and application key</a><a href="#s4">4. Configure credentials and encryption password</a><a href="#s5">5. Command wrapper and aliases</a><a href="#s6">6. Initialize and test the repository</a><a href="#s7">7. Backup exclusions</a><a href="#s8">8. Primary backup script</a><a href="#s9">9. Schedule daily backups</a><a href="#s10">10. Backup commands</a><a href="#s11">11. Browse, search and compare</a><a href="#s12">12. Restore backups</a><a href="#s13">13. Mount backups as a virtual filesystem</a><a href="#s14">14. Storage usage and destination</a><a href="#s15">15. Verify backup integrity</a><a href="#s16">16. Retention and pruning</a><a href="#s17">17. Optional automated maintenance</a><a href="#s18">18. Encryption and key management</a><a href="#s19">19. Disaster recovery on another computer</a><a href="#s20">20. Troubleshooting</a><a href="#s21">21. Configuration file map</a><a href="#s22">22. Everyday quick reference</a><a href="#s23">23. Setup checklist</a><a href="#s24">24. Limitations and official resources</a></nav><main><section id="s1"><h2>1. Setup overview</h2><p>Restic provides encrypted, compressed, deduplicated backups. Every snapshot is independently restorable, even though only new data needs to be uploaded. This guide uses the Backblaze B2 S3-compatible API on Ubuntu.</p><table><thead><tr><th>Placeholder</th><th>Replace with</th></tr></thead><tbody><tr><td>YOUR_USERNAME</td><td>Linux username</td></tr><tr><td>YOUR_BUCKET_NAME</td><td>Private B2 bucket name</td></tr><tr><td>YOUR_B2_ENDPOINT</td><td>Actual S3 endpoint, e.g. s3.us-west-004.backblazeb2.com</td></tr><tr><td>YOUR_B2_KEY_ID</td><td>Application key ID</td></tr><tr><td>YOUR_B2_APPLICATION_KEY</td><td>Application key secret</td></tr><tr><td>YOUR_HOSTNAME</td><td>Original computer hostname</td></tr><tr><td>SNAPSHOT_ID</td><td>Snapshot ID from snapshots output</td></tr></tbody></table><p>Examples back up <code>/home/YOUR_USERNAME</code> and <code>/etc</code>. Replace placeholders before running commands. Proposed schedule: daily at 3 AM; optional monthly maintenance.</p></section><section id="s2"><h2>2. Install Restic</h2><h3>Option A — Install from Ubuntu packages</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo apt update
+sudo apt install restic
+restic version</code></pre></div><p>Ubuntu 22.04 packages may be older than current releases. For repository format 2, compression and newer features, use a compatible modern Restic version. Choose either this installation method or Option B; you do not need both.</p><h3>Option B — Install the official GitHub release binary (recommended for older Ubuntu releases)</h3><p>Open the <a href="https://github.com/restic/restic/releases/latest">latest stable release on GitHub</a> and note its version number (without the leading <code>v</code>). You need the Linux binary ending in <code>.bz2</code>, not the source-code archive. This is a standalone executable; no compilation is required.</p><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo apt update
+sudo apt install curl bzip2 ca-certificates
+uname -m</code></pre></div><table><thead><tr><th>Architecture from uname -m</th><th>Release asset suffix</th></tr></thead><tbody><tr><td>x86_64 (64-bit Intel/AMD)</td><td>linux_amd64.bz2</td></tr><tr><td>aarch64 (64-bit ARM)</td><td>linux_arm64.bz2</td></tr></tbody></table><p>The following copyable Bash block detects either architecture, downloads the release and checksum file, verifies the downloaded archive, extracts it, and installs the binary system-wide. Replace <code>YOUR_RESTIC_VERSION</code> with the release number before running. Run as your normal user; only the installation step requires sudo.</p><div class="code"><button class="copy" type="button">Copy</button><pre><code>(
+    set -euo pipefail
+    VERSION=&quot;YOUR_RESTIC_VERSION&quot;  # e.g. 0.19.1; omit the leading v
+    case &quot;$(uname -m)&quot; in
+        x86_64)  ARCH=amd64 ;;
+        aarch64) ARCH=arm64 ;;
+        *) echo &quot;Unsupported architecture; select a matching release asset.&quot; &gt;&amp;2; exit 1 ;;
+    esac
+
+    ASSET=&quot;restic_${VERSION}_linux_${ARCH}.bz2&quot;
+    BASE_URL=&quot;https://github.com/restic/restic/releases/download/v${VERSION}&quot;
+    WORKDIR=$(mktemp -d)
+    trap &#x27;rm -rf -- &quot;$WORKDIR&quot;&#x27; EXIT
+    cd &quot;$WORKDIR&quot;
+
+    curl -fLO &quot;$BASE_URL/$ASSET&quot;
+    curl -fLO &quot;$BASE_URL/SHA256SUMS&quot;
+    awk -v f=&quot;$ASSET&quot; &#x27;$2 == f || $2 == &quot;*&quot; f&#x27; SHA256SUMS | sha256sum --check -
+
+    bunzip2 &quot;$ASSET&quot;
+    sudo install -o root -g root -m 0755 &quot;${ASSET%.bz2}&quot; /usr/local/bin/restic
+)</code></pre></div><p>The checksum should report the downloaded archive as <code>OK</code>. If verification fails, do not install it. For stronger authenticity verification, see the <a href="https://restic.readthedocs.io/en/stable/020_installation.html">official installation instructions</a> for verifying the signed checksum file (<code>SHA256SUMS.asc</code>).</p><h3>Alternative: manually download the release in your browser</h3><p>Download the correct archive and the <code>SHA256SUMS</code> file from the same release into your Downloads folder. Replace the version and architecture in the filename below. This is an alternative to the automated block above.</p><div class="code"><button class="copy" type="button">Copy</button><pre><code>cd ~/Downloads
+ASSET=&quot;restic_YOUR_RESTIC_VERSION_linux_amd64.bz2&quot;
+awk -v f=&quot;$ASSET&quot; &#x27;$2 == f || $2 == &quot;*&quot; f&#x27; SHA256SUMS | sha256sum --check - &amp;&amp; \
+    bunzip2 &quot;$ASSET&quot; &amp;&amp; \
+    sudo install -o root -g root -m 0755 &quot;${ASSET%.bz2}&quot; /usr/local/bin/restic</code></pre></div><h3>Verify the installed binary and its location</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>hash -r
+command -v restic
+type -a restic
+restic version
+# For Option B (GitHub binary):
+sudo /usr/local/bin/restic version
+sudo sh -c &#x27;command -v restic; restic version&#x27; </code></pre></div><p>For Option B, the executable should resolve to <code>/usr/local/bin/restic</code> for both your user and sudo. This is the standard location for manually installed system-wide programs. It avoids overwriting the package-managed <code>/usr/bin/restic</code>. If both are present, confirm the newer binary is the one used by your scripts. If needed, use the absolute path <code>/usr/local/bin/restic</code> in the wrapper and backup/maintenance scripts, or remove the old APT package after verifying the new binary works. Removing the package is optional and does not delete the remote repository.</p><div class="code"><button class="copy" type="button">Copy</button><pre><code># Optional: remove the older Ubuntu package after verifying Option B.
+sudo apt remove restic
+hash -r
+restic version</code></pre></div><h3>Updating Restic later</h3><p>For a manually installed GitHub binary, use the built-in updater if supported, or repeat Option B with a newer version. Stop or finish running backups and maintenance before replacing the executable.</p><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo /usr/local/bin/restic self-update
+/usr/local/bin/restic version</code></pre></div><p>For APT installations, use <code>sudo apt update</code> followed by <code>sudo apt install --only-upgrade restic</code>. Package-managed installations may disable self-update. Replacing the executable does not require reinitializing the repository or changing the encryption password.</p></section><section id="s3"><h2>3. Configure the B2 bucket and application key</h2><p>Sign in to the <a href="https://secure.backblaze.com/b2_buckets.htm">Backblaze dashboard</a> and create a bucket.</p><table><thead><tr><th>Bucket setting</th><th>Suggested value</th></tr></thead><tbody><tr><td>Name</td><td>YOUR_BUCKET_NAME (globally unique)</td></tr><tr><td>Type</td><td>Private</td></tr><tr><td>Default encryption</td><td>Enabled (optional; Restic encrypts locally)</td></tr><tr><td>Object Lock</td><td>Disabled for this simple setup</td></tr><tr><td>Lifecycle</td><td>Keep only the last version</td></tr></tbody></table><p>Record the actual S3 endpoint from the bucket details. Under Application Keys, create a new key:</p><table><thead><tr><th>Key setting</th><th>Value</th></tr></thead><tbody><tr><td>Name</td><td>restic-backup</td></tr><tr><td>Bucket access</td><td>YOUR_BUCKET_NAME only</td></tr><tr><td>Access</td><td>Read and Write</td></tr><tr><td>Allow listing all bucket names</td><td>Enabled</td></tr><tr><td>File name prefix</td><td>Blank</td></tr><tr><td>Duration</td><td>Blank</td></tr></tbody></table><p>Save the key ID and application key securely. The application key is shown only at creation. Do not use the master key.</p></section><section id="s4"><h2>4. Configure credentials and encryption password</h2><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo mkdir -p /etc/restic
+sudo chmod 700 /etc/restic
+sudo touch /etc/restic/b2.env
+sudo chmod 600 /etc/restic/b2.env
+sudo nano /etc/restic/b2.env</code></pre></div><h3>/etc/restic/b2.env</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>export AWS_ACCESS_KEY_ID=&quot;YOUR_B2_KEY_ID&quot;
+export AWS_SECRET_ACCESS_KEY=&quot;YOUR_B2_APPLICATION_KEY&quot;
+export RESTIC_REPOSITORY=&quot;s3:https://YOUR_B2_ENDPOINT/YOUR_BUCKET_NAME&quot;
+export RESTIC_PASSWORD_FILE=&quot;/etc/restic/password&quot;</code></pre></div><p>Optionally append a repository prefix such as <code>/laptop</code> to the URL. Use the exact same URL when recovering an existing repository.</p><h3>Generate a password for a NEW repository only</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo bash -c &#x27;umask 077; set -o noclobber; openssl rand -hex 32 &gt; /etc/restic/password&#x27;
+sudo chown -R root:root /etc/restic
+sudo chmod 700 /etc/restic
+sudo chmod 600 /etc/restic/password /etc/restic/b2.env
+sudo cat /etc/restic/password</code></pre></div><p><strong>Save the password independently of the backed-up machine.</strong> Never overwrite an existing repository password with a newly generated one. For an existing repository, use its original password.</p></section><section id="s5"><h2>5. Command wrapper and aliases</h2><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo nano /usr/local/bin/restic-b2</code></pre></div><h3>/usr/local/bin/restic-b2</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>#!/bin/bash
+set -euo pipefail
+source /etc/restic/b2.env
+exec restic &quot;$@&quot;</code></pre></div><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo chmod 755 /usr/local/bin/restic-b2
+sudo restic-b2 snapshots</code></pre></div><p>Root is not inherently required by Restic, but this configuration protects credentials as root and allows access to system files. The wrapper eliminates the need to enter a root shell.</p><h3>Optional aliases in ~/.bashrc</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>alias rb2=&#x27;sudo /usr/local/bin/restic-b2&#x27;
+alias rbackup=&#x27;sudo /usr/local/sbin/restic-backup&#x27;
+alias rsnapshots=&#x27;sudo /usr/local/bin/restic-b2 snapshots&#x27;
+alias rstats=&#x27;sudo /usr/local/bin/restic-b2 stats --mode raw-data&#x27;
+alias rcheck=&#x27;sudo /usr/local/bin/restic-b2 check&#x27;</code></pre></div><div class="code"><button class="copy" type="button">Copy</button><pre><code>source ~/.bashrc</code></pre></div><h3>Without the wrapper</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo -i
+source /etc/restic/b2.env
+restic snapshots
+exit</code></pre></div></section><section id="s6"><h2>6. Initialize and test the repository</h2><p>Initialize only once for a new repository; do not initialize an existing backup when recovering it.</p><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 init
+sudo restic-b2 snapshots
+sudo restic-b2 cat config</code></pre></div><h3>Small test backup and restore</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>mkdir -p ~/restic-test
+echo &quot;Backblaze backup test&quot; &gt; ~/restic-test/test.txt
+sudo restic-b2 backup ~/restic-test
+sudo restic-b2 restore latest --path /home/YOUR_USERNAME/restic-test --target /tmp/restic-restore
+cat /tmp/restic-restore/home/YOUR_USERNAME/restic-test/test.txt</code></pre></div></section><section id="s7"><h2>7. Backup exclusions</h2><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo nano /etc/restic/excludes.txt</code></pre></div><h3>/etc/restic/excludes.txt</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>/home/YOUR_USERNAME/.cache
+/home/YOUR_USERNAME/.local/share/Trash
+/home/YOUR_USERNAME/.npm/_cacache
+/home/YOUR_USERNAME/.cache/pip
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+/etc/restic</code></pre></div><p>These are optional exclusions for caches and regenerable dependencies. Remove entries if you need their contents. Keep credentials separately.</p><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 backup /home/YOUR_USERNAME /etc \
+    --exclude-file /etc/restic/excludes.txt --dry-run</code></pre></div></section><section id="s8"><h2>8. Primary backup script</h2><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo nano /usr/local/sbin/restic-backup</code></pre></div><h3>/usr/local/sbin/restic-backup</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>#!/bin/bash
+set -euo pipefail
+source /etc/restic/b2.env
+
+echo &quot;========================================&quot;
+echo &quot;Backup started: $(date)&quot;
+echo &quot;========================================&quot;
+
+restic backup \
+    /home/YOUR_USERNAME \
+    /etc \
+    --exclude-file /etc/restic/excludes.txt \
+    --exclude /etc/restic
+
+echo &quot;========================================&quot;
+echo &quot;Backup completed: $(date)&quot;
+echo &quot;========================================&quot;
+restic snapshots --latest 1</code></pre></div><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo chmod 700 /usr/local/sbin/restic-backup
+sudo restic-backup</code></pre></div><p>The first line must be <code>#!/bin/bash</code> with no preceding blank lines. If you see “Illegal option -o pipefail”, run explicitly using Bash and fix the shebang.</p><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo bash /usr/local/sbin/restic-backup
+sudo head -n 5 /usr/local/sbin/restic-backup | cat -A</code></pre></div></section><section id="s9"><h2>9. Schedule daily backups</h2><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo nano /etc/systemd/system/restic-backup.service</code></pre></div><h3>/etc/systemd/system/restic-backup.service</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>[Unit]
+Description=Restic backup to Backblaze B2
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/restic-backup
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7</code></pre></div><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo nano /etc/systemd/system/restic-backup.timer</code></pre></div><h3>/etc/systemd/system/restic-backup.timer</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>[Unit]
+Description=Daily Restic backup
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target</code></pre></div><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo systemctl daemon-reload
+sudo systemctl enable --now restic-backup.timer</code></pre></div><p>The timer uses local time and catches up after missed runs when the machine is powered on. It does not guarantee network availability.</p><h3>Manage the timer and logs</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>systemctl list-timers restic-backup.timer
+systemctl status restic-backup.timer
+sudo systemctl status restic-backup.service
+sudo systemctl start restic-backup.service
+sudo systemctl stop restic-backup.service
+sudo systemctl disable --now restic-backup.timer
+sudo systemctl enable --now restic-backup.timer</code></pre></div><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo journalctl -u restic-backup.service
+sudo journalctl -u restic-backup.service -n 100
+sudo journalctl -u restic-backup.service -f
+sudo journalctl -u restic-backup.service --since today</code></pre></div><h3>After editing a unit</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo systemctl daemon-reload
+sudo systemctl restart restic-backup.timer</code></pre></div></section><section id="s10"><h2>10. Backup commands</h2><p>Use the same source paths and exclusions for recurring backups. Different paths or tags may form separate retention groups.</p><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-backup
+sudo restic-b2 backup /home/YOUR_USERNAME
+sudo restic-b2 backup /etc --exclude /etc/restic
+sudo restic-b2 backup /path/to/folder
+sudo restic-b2 snapshots
+sudo restic-b2 snapshots --latest 1
+sudo restic-b2 snapshots --group-by host</code></pre></div><h3>Multiple paths with exclusions</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 backup /home/YOUR_USERNAME /etc \
+    --exclude-file /etc/restic/excludes.txt</code></pre></div><h3>Tag a backup</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 backup /home/YOUR_USERNAME /etc \
+    --exclude-file /etc/restic/excludes.txt --tag manual
+sudo restic-b2 snapshots --tag manual</code></pre></div><h3>Force rereading file contents</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 backup /home/YOUR_USERNAME /etc \
+    --exclude-file /etc/restic/excludes.txt --force</code></pre></div><p>Deduplication still applies. If interrupted, rerun the normal backup; Restic can reuse previously stored and indexed data.</p></section><section id="s11"><h2>11. Browse, search and compare</h2><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 snapshots
+sudo restic-b2 ls latest
+sudo restic-b2 ls SNAPSHOT_ID
+sudo restic-b2 ls latest /home/YOUR_USERNAME/Documents
+sudo restic-b2 ls --recursive latest /home/YOUR_USERNAME/Documents
+sudo restic-b2 find &quot;example.txt&quot;
+sudo restic-b2 find &quot;*.pdf&quot;
+sudo restic-b2 diff SNAPSHOT_ID_1 SNAPSHOT_ID_2
+sudo restic-b2 dump latest /etc/hosts
+sudo restic-b2 dump latest /etc/hosts &gt; restored-hosts.txt</code></pre></div><p>When several backup sets exist, use a specific snapshot ID rather than relying on latest.</p></section><section id="s12"><h2>12. Restore backups</h2><h3>Entire snapshot to a safe directory</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo mkdir -p /mnt/restore
+sudo restic-b2 restore latest --target /mnt/restore
+# Or choose a specific snapshot:
+sudo restic-b2 restore SNAPSHOT_ID --target /mnt/restore</code></pre></div><h3>Individual file or directory</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 restore SNAPSHOT_ID --include /etc/hosts --target /tmp/restic-restore
+sudo restic-b2 restore SNAPSHOT_ID --include /home/YOUR_USERNAME/Documents --target /mnt/restore
+sudo restic-b2 restore SNAPSHOT_ID --include /home/YOUR_USERNAME --target /mnt/restore</code></pre></div><h3>Verify or preview a restore</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 restore SNAPSHOT_ID --target /mnt/restore --verify
+sudo restic-b2 restore SNAPSHOT_ID --target /mnt/restore --dry-run --verbose</code></pre></div><p>Some options require newer Restic releases. The original directory hierarchy is recreated below the target. Restoring with <code>--target /</code> can overwrite live system files: restore to a separate directory instead, then selectively copy files back.</p></section><section id="s13"><h2>13. Mount backups as a virtual filesystem</h2><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo apt install fuse3
+sudo mkdir -p /mnt/restic
+sudo restic-b2 mount /mnt/restic</code></pre></div><p>Leave the mount running and browse from another terminal. The virtual filesystem normally includes hosts, IDs, snapshots and tags. File contents are retrieved on demand.</p><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo ls /mnt/restic</code></pre></div><h3>Optional access for other local users</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 mount --allow-other /mnt/restic</code></pre></div><p>This can expose decrypted backup data to other local users. Use cautiously.</p><h3>Unmount</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo umount /mnt/restic</code></pre></div><p>Alternatively press Ctrl+C in the mount terminal.</p></section><section id="s14"><h2>14. Storage usage and destination</h2><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 stats latest --mode restore-size
+sudo restic-b2 stats --mode raw-data
+sudo bash -c &#x27;source /etc/restic/b2.env; echo &quot;$RESTIC_REPOSITORY&quot;&#x27;</code></pre></div><p>Restore-size is the logical size of the selected snapshot. Raw-data shows unique referenced blobs after compression. It is not necessarily the exact billable bucket size. Backblaze uses decimal GB; Restic uses binary GiB. Deduplication, compression, indexes, encryption overhead and older object versions can explain differences.</p><p>Open <a href="https://secure.backblaze.com/b2_browse_files.htm">Backblaze Browse Files</a>. A Restic repository normally contains <code>config</code>, <code>data/</code>, <code>index/</code>, <code>keys/</code>, <code>locks/</code> and <code>snapshots/</code>. Backblaze’s own snapshot count is unrelated to Restic snapshots. No separate upload step is needed.</p></section><section id="s15"><h2>15. Verify backup integrity</h2><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 check
+sudo restic-b2 check --read-data-subset=1%
+sudo restic-b2 check --read-data-subset=5%
+sudo restic-b2 check --read-data-subset=10%
+sudo restic-b2 check --read-data</code></pre></div><p>Standard check verifies repository structure. Data checks download and cryptographically verify stored packs; percentages are approximate and full checks may consume substantial bandwidth.</p><h3>Check in sections</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 check --read-data-subset=1/4
+sudo restic-b2 check --read-data-subset=2/4
+sudo restic-b2 check --read-data-subset=3/4
+sudo restic-b2 check --read-data-subset=4/4</code></pre></div><p>Together these cover an unchanged repository. Suggested schedule: full check after the first backup; weekly structural check; monthly partial check; full check every 3–6 months; occasional test restores.</p></section><section id="s16"><h2>16. Retention and pruning</h2><p>Restic keeps snapshots indefinitely unless you remove them. The following proposed policy keeps the latest 3, 14 daily, 8 weekly, 12 monthly and 3 yearly snapshots. Categories overlap; policy applies per default host/path group.</p><h3>Preview before deleting</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 forget \
+    --keep-last 3 --keep-daily 14 --keep-weekly 8 \
+    --keep-monthly 12 --keep-yearly 3 --dry-run</code></pre></div><h3>Apply retention and reclaim unused space</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 forget \
+    --keep-last 3 --keep-daily 14 --keep-weekly 8 \
+    --keep-monthly 12 --keep-yearly 3 --prune</code></pre></div><h3>Individual deletion and pruning</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 forget SNAPSHOT_ID
+sudo restic-b2 prune --dry-run
+sudo restic-b2 prune
+sudo restic-b2 check</code></pre></div><p>Forget removes snapshot references; prune removes unreferenced data and may repack objects. Shared data needed by retained snapshots is preserved. B2 lifecycle settings can delay removal of older object versions. Do not manually delete repository objects.</p></section><section id="s17"><h2>17. Optional automated maintenance</h2><p><strong>Review the retention dry run before enabling this script.</strong> It deletes snapshots outside the policy.</p><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo nano /usr/local/sbin/restic-maintenance</code></pre></div><h3>/usr/local/sbin/restic-maintenance</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>#!/bin/bash
+set -euo pipefail
+source /etc/restic/b2.env
+
+echo &quot;Maintenance started: $(date)&quot;
+restic check
+restic forget \
+    --keep-last 3 \
+    --keep-daily 14 \
+    --keep-weekly 8 \
+    --keep-monthly 12 \
+    --keep-yearly 3 \
+    --prune
+restic check --read-data-subset=5%
+restic stats --mode raw-data
+echo &quot;Maintenance completed: $(date)&quot;</code></pre></div><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo chmod 700 /usr/local/sbin/restic-maintenance
+sudo restic-maintenance</code></pre></div><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo nano /etc/systemd/system/restic-maintenance.service</code></pre></div><h3>/etc/systemd/system/restic-maintenance.service</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>[Unit]
+Description=Restic repository maintenance
+Wants=network-online.target
+After=network-online.target restic-backup.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/restic-maintenance
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7</code></pre></div><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo nano /etc/systemd/system/restic-maintenance.timer</code></pre></div><h3>/etc/systemd/system/restic-maintenance.timer</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>[Unit]
+Description=Monthly Restic repository maintenance
+
+[Timer]
+OnCalendar=*-*-01 05:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target</code></pre></div><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo systemctl daemon-reload
+sudo systemctl enable --now restic-maintenance.timer
+systemctl list-timers &#x27;restic-*&#x27;
+sudo journalctl -u restic-maintenance.service</code></pre></div><p>Avoid overlapping backup and maintenance runs. Repository locking prevents incompatible operations but a task may fail if a lock is held. The ordering directive alone does not guarantee that manually launched backups and maintenance never overlap.</p></section><section id="s18"><h2>18. Encryption and key management</h2><p>Restic encrypts contents and metadata before uploading. B2 credentials can be replaced, but the repository cannot be decrypted without a valid repository password/key.</p><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 key list
+sudo restic-b2 key add
+sudo restic-b2 key passwd</code></pre></div><p>After changing the active password, update <code>/etc/restic/password</code>. Test any new recovery password before removing an old key.</p><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo nano /etc/restic/password
+sudo restic-b2 key remove KEY_ID</code></pre></div><h3>Recovery information to keep securely</h3><div class="checklist"><label><input type="checkbox"> Backblaze account access and recovery information</label><label><input type="checkbox"> Bucket name and S3 endpoint</label><label><input type="checkbox"> Application key ID and secret (or ability to create a replacement)</label><label><input type="checkbox"> Repository URL</label><label><input type="checkbox"> Restic encryption password</label><label><input type="checkbox"> Optional independent emergency password</label><label><input type="checkbox"> Recovery instructions</label></div></section><section id="s19"><h2>19. Disaster recovery on another computer</h2><p>Install a version of Restic compatible with your repository, using either the Ubuntu package or the GitHub binary instructions in <a href="#s2">section 2</a>. No original hardware is required. Do not run init.</p><div class="code"><button class="copy" type="button">Copy</button><pre><code># After installing Restic using section 2:
+restic version
+sudo -i</code></pre></div><div class="code"><button class="copy" type="button">Copy</button><pre><code>export RESTIC_REPOSITORY=&quot;s3:https://YOUR_B2_ENDPOINT/YOUR_BUCKET_NAME&quot;
+read -r -p &quot;B2 Key ID: &quot; AWS_ACCESS_KEY_ID
+read -r -s -p &quot;B2 Application Key: &quot; AWS_SECRET_ACCESS_KEY
+echo
+export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+restic snapshots</code></pre></div><p>Restic prompts for the encryption password.</p><div class="code"><button class="copy" type="button">Copy</button><pre><code>mkdir -p /mnt/restore
+restic restore latest --target /mnt/restore
+# Or select the original host:
+restic restore latest --host YOUR_HOSTNAME --target /mnt/restore
+exit</code></pre></div><p>For complete system recovery, reinstall Ubuntu and restore files and selected configurations. Recreate the permanent scripts and credentials as needed.</p></section><section id="s20"><h2>20. Troubleshooting</h2><table><thead><tr><th>Problem</th><th>Action</th></tr></thead><tbody><tr><td>restic-b2: command not found</td><td>Create wrapper in section 5</td></tr><tr><td>Illegal option -o pipefail</td><td>Ensure #!/bin/bash is first line</td></tr><tr><td>Permission denied</td><td>Use sudo; inspect file permissions</td></tr><tr><td>Wrong password or no key found</td><td>Verify original repository password</td></tr><tr><td>Repository does not exist</td><td>Verify endpoint, bucket and prefix</td></tr><tr><td>Access Denied</td><td>Check B2 key permissions</td></tr><tr><td>Repository locked</td><td>Check for active Restic processes on all hosts</td></tr><tr><td>B2 shows zero snapshots</td><td>B2 snapshot feature is separate</td></tr><tr><td>B2 size smaller than restore-size</td><td>Compression and deduplication</td></tr><tr><td>Interrupted backup</td><td>Rerun same command</td></tr><tr><td>Old backups consume space</td><td>Check retention, prune and lifecycle settings</td></tr></tbody></table><div class="code"><button class="copy" type="button">Copy</button><pre><code>pgrep -af restic
+sudo ls -la /etc/restic
+sudo bash -n /usr/local/sbin/restic-backup
+restic version
+restic help
+restic backup --help
+restic restore --help
+restic check --help
+restic forget --help</code></pre></div><p>Remove stale locks only after confirming the relevant operation is no longer running, including on other machines:</p><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 unlock</code></pre></div></section><section id="s21"><h2>21. Configuration file map</h2><table><thead><tr><th>Path</th><th>Purpose</th></tr></thead><tbody><tr><td>/etc/restic/b2.env</td><td>B2 credentials and URL</td></tr><tr><td>/etc/restic/password</td><td>Encryption password</td></tr><tr><td>/etc/restic/excludes.txt</td><td>Exclusion patterns</td></tr><tr><td>/usr/local/bin/restic</td><td>Official release executable (if installed manually)</td></tr><tr><td>/usr/local/bin/restic-b2</td><td>Command wrapper</td></tr><tr><td>/usr/local/sbin/restic-backup</td><td>Backup script</td></tr><tr><td>/usr/local/sbin/restic-maintenance</td><td>Optional maintenance</td></tr><tr><td>/etc/systemd/system/restic-backup.service</td><td>Backup service</td></tr><tr><td>/etc/systemd/system/restic-backup.timer</td><td>Daily schedule</td></tr><tr><td>/etc/systemd/system/restic-maintenance.service</td><td>Maintenance service</td></tr><tr><td>/etc/systemd/system/restic-maintenance.timer</td><td>Monthly schedule</td></tr><tr><td>~/.bashrc</td><td>Optional aliases</td></tr></tbody></table></section><section id="s22"><h2>22. Everyday quick reference</h2><h3>Run backup</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-backup</code></pre></div><h3>List snapshots</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 snapshots</code></pre></div><h3>Remote data size</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 stats --mode raw-data</code></pre></div><h3>Logical backup size</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 stats latest</code></pre></div><h3>Check integrity</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 check</code></pre></div><h3>Verify 5%</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 check --read-data-subset=5%</code></pre></div><h3>Verify all data</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 check --read-data</code></pre></div><h3>List files</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 ls latest</code></pre></div><h3>Restore snapshot</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 restore SNAPSHOT_ID --target /mnt/restore</code></pre></div><h3>Mount repository</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-b2 mount /mnt/restic</code></pre></div><h3>View schedule</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>systemctl list-timers &#x27;restic-*&#x27;</code></pre></div><h3>Recent logs</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo journalctl -u restic-backup.service -n 100</code></pre></div><h3>Optional maintenance</h3><div class="code"><button class="copy" type="button">Copy</button><pre><code>sudo restic-maintenance</code></pre></div></section><section id="s23"><h2>23. Setup checklist</h2><div class="checklist"><label><input type="checkbox"> Install compatible Restic version</label><label><input type="checkbox"> Create private bucket</label><label><input type="checkbox"> Create scoped B2 application key</label><label><input type="checkbox"> Configure credentials</label><label><input type="checkbox"> Save repository password independently</label><label><input type="checkbox"> Initialize new repository</label><label><input type="checkbox"> Create wrapper and exclusions</label><label><input type="checkbox"> Create backup script</label><label><input type="checkbox"> Complete initial backup</label><label><input type="checkbox"> Confirm remote storage</label><label><input type="checkbox"> Run standard integrity check</label><label><input type="checkbox"> Run full verification</label><label><input type="checkbox"> Test restore</label><label><input type="checkbox"> Enable daily timer</label><label><input type="checkbox"> Verify scheduled logs</label><label><input type="checkbox"> Preview retention policy</label><label><input type="checkbox"> Enable optional maintenance</label><label><input type="checkbox"> Configure optional aliases</label></div></section><section id="s24"><h2>24. Limitations and official resources</h2><p>This setup is not ransomware-proof: read/write credentials may permit deletion. Live databases and virtual machines may need application-consistent backups or dumps. Confirm external drives are mounted before backing them up. Restic is not a bootable disk image. Scheduling and retention are suggested, not mandatory.</p><p><a href="https://restic.readthedocs.io/en/stable/">Restic documentation</a> · <a href="https://github.com/restic/restic/releases">Restic releases</a> · <a href="https://secure.backblaze.com/b2_buckets.htm">B2 dashboard</a> · <a href="https://www.backblaze.com/docs/cloud-storage-integrate-restic-with-backblaze-b2">Backblaze Restic guide</a></p></section></main></div><footer>Standalone reference · Replace all placeholders before use.</footer><script>document.querySelectorAll('.copy').forEach(b=>b.addEventListener('click',async()=>{const t=b.nextElementSibling.innerText;try{if(!navigator.clipboard)throw Error();await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();const ok=document.execCommand('copy');a.remove();if(!ok){b.textContent='Select text to copy';return}}b.textContent='Copied!';setTimeout(()=>b.textContent='Copy',1200)}));document.querySelectorAll('.checklist input').forEach((c,i)=>{const k='restic-guide-check-'+i;try{c.checked=localStorage.getItem(k)==='1';c.addEventListener('change',()=>localStorage.setItem(k,c.checked?'1':'0'))}catch(e){}});</script></body></html>
